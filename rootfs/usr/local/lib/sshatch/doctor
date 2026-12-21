@@ -1,0 +1,98 @@
+#!/bin/bash
+# Is the emergency path still working? Run it in the running container.
+# --daily: used by the entrypoint. No test notification; reports a failure and the 90-day reminder as events.
+set -uo pipefail
+. /usr/local/lib/sshatch/common.sh
+umask 077
+
+REMINDER_DAYS=90
+MAX_DRIFT=30
+daily=0
+case ${1:-} in
+  '') ;;
+  --daily) daily=1 ;;
+  *) die "usage: doctor" ;;
+esac
+
+failures=0
+ok() { ((daily)) || printf 'ok    %s\n' "$*"; }
+note() { ((daily)) || printf 'note  %s\n' "$*"; }
+bad() { printf 'FAIL  %s\n' "$*"; failures=$((failures + 1)); }
+
+load_config "$DATA/config"
+load_targets "$DATA/targets"
+if ((INVALID == 0)); then ok "configuration and targets"; else bad "configuration or targets invalid, see above"; fi
+
+open=$(find "$DATA" -perm /077 2>/dev/null | head -n 3 | tr '\n' ' ')
+owner=$(find "$DATA" ! -uid 0 2>/dev/null | head -n 3 | tr '\n' ' ')
+if [[ -z $open$owner ]]; then ok "permissions of $DATA"
+else bad "permissions: readable by others or not owned by root: $open$owner(a restart fixes it)"; fi
+
+if ssh-keygen -y -P '' -f "$DATA/node_key" >/dev/null 2>&1; then bad "node key without passphrase"
+elif [[ -s $DATA/node_key ]]; then ok "node key encrypted"
+else bad "node key missing"; fi
+
+stale=''
+for f in targets known_hosts authorized_keys; do cmp -s "$DATA/$f" "$RUN/$f" || stale+="$f "; done
+if [[ -z $stale ]]; then ok "running with the current files"
+else bad "changed since the start, restart to apply: $stale"; fi
+
+# serves_host_key <host> <port>: the bastion there presents our host key.
+serves_host_key() {
+  ssh-keyscan -T 5 -p "$2" -t ed25519 "$1" 2>/dev/null | grep -qF "$(cut -d ' ' -f 2 "$DATA/host_key.pub")"
+}
+if serves_host_key 127.0.0.1 "$SSH_PORT"; then ok "sshd answers with the expected host key"
+else bad "sshd does not answer with the expected host key"; fi
+
+# TOTP stops working when the clock drifts.
+date_header=$(curl -sS -m 5 -o /dev/null -D - "${CFG[CLOCK_URL]}" 2>/dev/null | tr -d '\r' \
+  | sed -n 's/^[Dd]ate: //p' | tail -n 1)
+if [[ -n $date_header ]] && reference=$(date -d "$date_header" +%s 2>/dev/null); then
+  drift=$(($(date +%s) - reference))
+  if ((${drift#-} <= MAX_DRIFT)); then ok "clock: $drift s from ${CFG[CLOCK_URL]}"
+  else bad "clock: $drift s from ${CFG[CLOCK_URL]}, one-time codes will be refused. Fix the time of the Docker host"; fi
+else
+  note "clock not checked: ${CFG[CLOCK_URL]} does not answer"
+fi
+
+if ((INVALID == 0)); then
+  probe_all
+  usable=0
+  for i in "${!T_NAME[@]}"; do
+    name=${T_NAME[i]}
+    recorded=$(awk -v n="$name" '$1 == n { print $2, $3; exit }' "$DATA/known_hosts")
+    if [[ -z $recorded ]]; then bad "$name: host key not recorded, run trust"; continue; fi
+    if [[ ${S_UP[i]} != 1 ]]; then note "$name: offline"; continue; fi
+    type=${recorded%% *}
+    type=${type#ssh-}
+    presented=$(ssh-keyscan -T 5 -p "${T_PORT[i]}" -t "${type%%-*}" "${T_HOST[i]}" 2>/dev/null \
+      | awk '!/^#/ { print $2, $3; exit }')
+    if [[ $presented != "$recorded" ]]; then bad "$name: host key differs from the recorded one"; continue; fi
+    ok "$name: online, host key as recorded"
+    if [[ ${T_GROUP[i]} == "${CFG[DEFAULT_GROUP]}" ]]; then usable=$((usable + 1)); fi
+  done
+  ((usable > 0)) || bad "no usable target in group ${CFG[DEFAULT_GROUP]}"
+fi
+
+if [[ -z ${CFG[PEER]:-} ]]; then note "no redundancy: PEER is not set, this instance is alone"
+elif serves_host_key "${CFG[PEER]%:*}" "${CFG[PEER]##*:}"; then ok "second instance ${CFG[PEER]}: same host key"
+else bad "second instance ${CFG[PEER]}: no answer or another host key"; fi
+
+now=$(date +%s)
+since=$(cat "$DATA/state/last-login" 2>/dev/null || cat "$DATA/state/installed" 2>/dev/null)
+[[ $since =~ ^[0-9]+$ ]] || since=$now
+days=$(((now - since) / 86400))
+if [[ ! -s $DATA/state/last-login ]]; then note "no complete login to a target yet, installed $days days ago"
+elif ((days < REMINDER_DAYS)); then ok "last complete login to a target: $days days ago"
+else note "last complete login to a target: $days days ago, test the path now"; fi
+
+if ((daily)); then
+  ((failures == 0)) || event doctor-failed - "failures,$failures"
+  # Reminder on the 90th day, then once a week.
+  if ((days >= REMINDER_DAYS && (days - REMINDER_DAYS) % 7 == 0)); then event reminder - "days,$days"; fi
+elif [[ -z ${CFG[NOTIFY]:-} ]]; then note "notifications are off"
+elif send_notification doctor-test -; then ok "test notification accepted by ${CFG[NOTIFY]}: check that you received it"
+else bad "test notification not sent (${CFG[NOTIFY]})"; fi
+
+((failures == 0)) || { echo "$failures check(s) failed"; exit 1; }
+ok "all checks passed"
