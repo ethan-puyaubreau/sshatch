@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 790" width="1200" height="790" role="img" aria-label="sshatch: the way in and its barriers" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#5a6675"/></marker></defs>
+<rect width="1200" height="790" fill="#f7f8fa"/>
+<text x="40" y="46" font-size="24" fill="#1b2430" font-weight="700" text-anchor="start">sshatch: the way in and its barriers</text>
+<text x="40" y="72" font-size="15" fill="#5a6675" font-weight="400" text-anchor="start">One door on the HTTPS port already open, two instances, no shell on the bastion.</text>
+<rect x="40" y="150" width="220" height="130" rx="8" fill="#e8f0fb" stroke="#3b6fb5" stroke-width="1.5"/>
+<text x="54" y="176" font-size="15" fill="#1b2430" font-weight="700" text-anchor="start">SSH client</text>
+<text x="54" y="198" font-size="13" fill="#1b2430" font-weight="400" text-anchor="start">laptop or phone</text>
+<text x="54" y="217" font-size="13" fill="#1b2430" font-weight="400" text-anchor="start">SSH inside TLS</text>
+<text x="54" y="236" font-size="13" fill="#1b2430" font-weight="400" text-anchor="start">checks name and host key</text>
+<rect x="40" y="330" width="220" height="112" rx="8" fill="#fdf4dc" stroke="#a87a12" stroke-width="1.5"/>
+<text x="54" y="356" font-size="15" fill="#1b2430" font-weight="700" text-anchor="start">Browser (optional)</text>
+<text x="54" y="378" font-size="13" fill="#1b2430" font-weight="400" text-anchor="start">off by default</text>
+<text x="54" y="397" font-size="13" fill="#1b2430" font-weight="400" text-anchor="start">when no key is at hand</text>
+<rect x="300" y="110" width="860" height="390" rx="12" fill="none" stroke="#8a96a5" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="316" y="134" font-size="13" fill="#5a6675" font-weight="600" text-anchor="start">Home network</text>
+<rect x="320" y="200" width="200" height="180" rx="8" fill="#ffffff" stroke="#8a96a5" stroke-width="1.5"/>
+<text x="334" y="226" font-size="15" fill="#1b2430" font-weight="700" text-anchor="start">Reverse proxy :443</text>
+<text x="334" y="248" font-size="13" fill="#5a6675" font-weight="400" text-anchor="start">routes by TLS name</text>
+<text x="334" y="267" font-size="13" fill="#5a6675" font-weight="400" text-anchor="start">never sees the session</text>
+<text x="334" y="286" font-size="13" fill="#5a6675" font-weight="400" text-anchor="start">limits connections</text>
+<text x="334" y="305" font-size="13" fill="#5a6675" font-weight="400" text-anchor="start">drops a dead instance</text>
+<path d="M260 215 L318 240" fill="none" stroke="#5a6675" stroke-width="1.8" marker-end="url(#a)"/>
+<path d="M260 385 L318 345" fill="none" stroke="#5a6675" stroke-width="1.8" marker-end="url(#a)"/>
+<rect x="580" y="150" width="240" height="130" rx="8" fill="#e8f0fb" stroke="#3b6fb5" stroke-width="1.5"/>
+<text x="594" y="176" font-size="15" fill="#1b2430" font-weight="700" text-anchor="start">sshatch A</text>
+<text x="594" y="198" font-size="13" fill="#1b2430" font-weight="400" text-anchor="start">host 1</text>
+<text x="594" y="217" font-size="13" fill="#1b2430" font-weight="400" text-anchor="start">menu only, no shell</text>
+<text x="594" y="236" font-size="13" fill="#1b2430" font-weight="400" text-anchor="start">no forwarding</text>
+<rect x="580" y="320" width="240" height="130" rx="8" fill="#e8f0fb" stroke="#3b6fb5" stroke-width="1.5"/>
+<text x="594" y="346" font-size="15" fill="#1b2430" font-weight="700" text-anchor="start">sshatch B</text>
+<text x="594" y="368" font-size="13" fill="#1b2430" font-weight="400" text-anchor="start">host 2</text>
+<text x="594" y="387" font-size="13" fill="#1b2430" font-weight="400" text-anchor="start">same host key</text>
+<text x="594" y="406" font-size="13" fill="#1b2430" font-weight="400" text-anchor="start">takes over if A stops</text>
+<path d="M520 260 L578 215" fill="none" stroke="#5a6675" stroke-width="1.8" marker-end="url(#a)"/>
+<path d="M520 320 L578 385" fill="none" stroke="#5a6675" stroke-width="1.8" marker-end="url(#a)"/>
+<rect x="900" y="140" width="240" height="92" rx="8" fill="#e6f4ea" stroke="#2f7d4a" stroke-width="1.5"/>
+<text x="914" y="166" font-size="15" fill="#1b2430" font-weight="700" text-anchor="start">node-a</text>
+<text x="914" y="188" font-size="13" fill="#1b2430" font-weight="400" text-anchor="start">first online target</text>
+<rect x="900" y="254" width="240" height="92" rx="8" fill="#e6f4ea" stroke="#2f7d4a" stroke-width="1.5"/>
+<text x="914" y="280" font-size="15" fill="#1b2430" font-weight="700" text-anchor="start">node-b</text>
+<text x="914" y="302" font-size="13" fill="#1b2430" font-weight="400" text-anchor="start">next, if the first is down</text>
+<rect x="900" y="368" width="240" height="92" rx="8" fill="#e6f4ea" stroke="#2f7d4a" stroke-width="1.5"/>
+<text x="914" y="394" font-size="15" fill="#1b2430" font-weight="700" text-anchor="start">nas</text>
+<text x="914" y="416" font-size="13" fill="#1b2430" font-weight="400" text-anchor="start">or a chosen target</text>
+<path d="M820 205 L898 188" fill="none" stroke="#5a6675" stroke-width="1.8" marker-end="url(#a)"/>
+<path d="M820 235 L898 295" fill="none" stroke="#5a6675" stroke-width="1.8" marker-end="url(#a)"/>
+<path d="M820 385 L898 412" fill="none" stroke="#5a6675" stroke-width="1.8" marker-end="url(#a)"/>
+<path d="M820 355 L898 315" fill="none" stroke="#5a6675" stroke-width="1.8" marker-end="url(#a)"/>
+<text x="40" y="540" font-size="17" fill="#1b2430" font-weight="700" text-anchor="start">Barriers, in order</text>
+<rect x="40" y="560" width="210" height="96" rx="8" fill="#ffffff" stroke="#8a96a5" stroke-width="1.5"/>
+<text x="54" y="586" font-size="15" fill="#1b2430" font-weight="700" text-anchor="start">1. Client key</text>
+<text x="54" y="608" font-size="13" fill="#5a6675" font-weight="400" text-anchor="start">or FIDO2 key</text>
+<text x="54" y="627" font-size="13" fill="#5a6675" font-weight="400" text-anchor="start">(web: SSO instead)</text>
+<path d="M250 608 L264 608" fill="none" stroke="#5a6675" stroke-width="1.8" marker-end="url(#a)"/>
+<rect x="266" y="560" width="210" height="96" rx="8" fill="#ffffff" stroke="#8a96a5" stroke-width="1.5"/>
+<text x="280" y="586" font-size="15" fill="#1b2430" font-weight="700" text-anchor="start">2. One-time code</text>
+<text x="280" y="608" font-size="13" fill="#5a6675" font-weight="400" text-anchor="start">used once per instance</text>
+<text x="280" y="627" font-size="13" fill="#5a6675" font-weight="400" text-anchor="start">5 failures: 15 min lock</text>
+<path d="M476 608 L490 608" fill="none" stroke="#5a6675" stroke-width="1.8" marker-end="url(#a)"/>
+<rect x="492" y="560" width="210" height="96" rx="8" fill="#ffffff" stroke="#8a96a5" stroke-width="1.5"/>
+<text x="506" y="586" font-size="15" fill="#1b2430" font-weight="700" text-anchor="start">3. Passphrase</text>
+<text x="506" y="608" font-size="13" fill="#5a6675" font-weight="400" text-anchor="start">unlocks the node key</text>
+<text x="506" y="627" font-size="13" fill="#5a6675" font-weight="400" text-anchor="start">asked at each session</text>
+<path d="M702 608 L716 608" fill="none" stroke="#5a6675" stroke-width="1.8" marker-end="url(#a)"/>
+<rect x="718" y="560" width="210" height="96" rx="8" fill="#ffffff" stroke="#8a96a5" stroke-width="1.5"/>
+<text x="732" y="586" font-size="15" fill="#1b2430" font-weight="700" text-anchor="start">4. Listed targets</text>
+<text x="732" y="608" font-size="13" fill="#5a6675" font-weight="400" text-anchor="start">host key known</text>
+<text x="732" y="627" font-size="13" fill="#5a6675" font-weight="400" text-anchor="start">user input never an option</text>
+<path d="M928 608 L942 608" fill="none" stroke="#5a6675" stroke-width="1.8" marker-end="url(#a)"/>
+<rect x="944" y="560" width="210" height="96" rx="8" fill="#ffffff" stroke="#8a96a5" stroke-width="1.5"/>
+<text x="958" y="586" font-size="15" fill="#1b2430" font-weight="700" text-anchor="start">5. Target side</text>
+<text x="958" y="608" font-size="13" fill="#5a6675" font-weight="400" text-anchor="start">key accepted only</text>
+<text x="958" y="627" font-size="13" fill="#5a6675" font-weight="400" text-anchor="start">from the two bastions</text>
+<rect x="40" y="684" width="550" height="76" rx="8" fill="#e6f4ea" stroke="#2f7d4a" stroke-width="1.5"/>
+<text x="54" y="710" font-size="15" fill="#1b2430" font-weight="700" text-anchor="start">doctor (inside)</text>
+<text x="54" y="732" font-size="13" fill="#1b2430" font-weight="400" text-anchor="start">clock, permissions, targets, test notification; reminder after 90 days</text>
+<rect x="610" y="684" width="550" height="76" rx="8" fill="#e6f4ea" stroke="#2f7d4a" stroke-width="1.5"/>
+<text x="624" y="710" font-size="15" fill="#1b2430" font-weight="700" text-anchor="start">check (outside)</text>
+<text x="624" y="732" font-size="13" fill="#1b2430" font-weight="400" text-anchor="start">DNS, certificate, host key, no login without a key</text>
+</svg>
