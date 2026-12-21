@@ -1,0 +1,72 @@
+#!/bin/bash
+# First installation: host key, node key, TOTP secret, first client key. Never overwrites a secret.
+set -euo pipefail
+. /usr/local/lib/sshatch/common.sh
+umask 077
+
+(($# == 0)) || die "init takes no argument"
+[[ -t 0 && -t 1 ]] || die "init shows a secret once: run it in a terminal"
+[[ -d $DATA ]] || die "$DATA is not mounted"
+step() { printf '\n== %s\n' "$*"; }
+mkdir -p "$DATA/totp"
+
+step "Configuration"
+for f in config targets; do
+  if [[ -e $DATA/$f ]]; then echo "$f: kept"; else cp "$SHARE/$f.example" "$DATA/$f"; echo "$f: example written, to be edited"; fi
+done
+
+step "Host key of the bastion"
+[[ -e $DATA/host_key ]] || ssh-keygen -q -t ed25519 -N '' -C sshatch-host -f "$DATA/host_key"
+ssh-keygen -lf "$DATA/host_key.pub"
+
+step "Node key, used from the bastion to the targets"
+if [[ -e $DATA/node_key ]]; then
+  echo "kept"
+else
+  echo "Choose a long passphrase. It is asked at each session."
+  # Written to memory first, and kept only if it is encrypted.
+  # -a 64: each guess against a stolen copy costs about a second.
+  work=$(mktemp -d)
+  ssh-keygen -q -t ed25519 -a 64 -C sshatch -f "$work/node_key"
+  if ssh-keygen -y -P '' -f "$work/node_key" >/dev/null 2>&1; then die "an empty passphrase is refused, run init again"; fi
+  mv "$work/node_key.pub" "$work/node_key" "$DATA/"
+  rmdir "$work"
+fi
+
+step "Client key"
+if [[ -s $DATA/authorized_keys ]]; then
+  echo "kept"
+else
+  IFS= read -r -p "Public key of your first device (ssh-ed25519 or sk-ssh-ed25519@openssh.com): " key
+  if ! [[ $key =~ ^(ssh-ed25519|sk-ssh-ed25519@openssh\.com)\ [A-Za-z0-9+/=]+(\ .*)?$ ]] \
+    || ! ssh-keygen -lf - <<<"$key" >/dev/null 2>&1; then
+    die "not a public key of an accepted type, run init again"
+  fi
+  printf '%s\n' "$key" > "$DATA/authorized_keys"
+fi
+ssh-keygen -lf "$DATA/authorized_keys"
+
+step "One-time code"
+if [[ -s $DATA/totp/secret ]]; then
+  echo "kept, not shown again"
+else
+  secret=$(head -c 20 /dev/urandom | base32)
+  printf '%s\n' "$secret" > "$DATA/totp/secret"
+  printf 'otpauth://totp/sshatch:hatch?secret=%s&issuer=sshatch' "$secret" | qrencode -t ANSIUTF8
+  echo "Secret: $secret"
+  echo "Shown this once. There is no recovery code: this secret is the recovery path."
+fi
+
+step "Three things to do now"
+cat <<TEXT
+1. On each target, add this line to ~/.ssh/authorized_keys of the account used, with the addresses the
+   targets see (those of the Docker hosts):
+   from="<address of A>,<address of B>",no-agent-forwarding,no-port-forwarding,no-X11-forwarding $(cat "$DATA/node_key.pub")
+
+2. On each client, use examples/ssh_config, and record the host key for your public name:
+   ssh.example.org $(cut -d ' ' -f 1,2 "$DATA/host_key.pub")
+
+3. In your password manager, store the passphrase of the node key and the TOTP secret.
+
+Then edit $DATA/targets, and run: trust, export (second instance), and start the service.
+TEXT
