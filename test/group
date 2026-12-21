@@ -1,0 +1,8 @@
+#!/bin/bash
+# Runs one group of scenarios in the runner container: group <name>
+. /repo/test/lib.sh
+# shellcheck source=/dev/null
+. "/repo/test/groups/$1.sh"
+if ((FAILED)); then dc logs --no-log-prefix a | tail -n 80 | sed "s/^/    log | /"; fi
+log "group $1: end"
+exit "$FAILED"

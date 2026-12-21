@@ -1,0 +1,36 @@
+# Same routing as examples/traefik.yml. Basic authentication stands in for the SSO.
+tcp:
+  routers:
+    sshatch:
+      entryPoints: [websecure]
+      rule: "HostSNI(`ssh.example.org`)"
+      service: sshatch
+      tls: {}
+  services:
+    sshatch:
+      loadBalancer:
+        servers:
+          - address: "bastion-a:2222"
+          - address: "bastion-b:2222"
+        healthCheck: {interval: 2s, unhealthyInterval: 1s, timeout: 1s}
+http:
+  routers:
+    sshatch-web:
+      entryPoints: [websecure]
+      rule: "Host(`hatch.example.org`)"
+      middlewares: [sso]
+      service: sshatch-web
+      tls: {}
+  middlewares:
+    sso:
+      basicAuth:
+        users: ["sso:{SHA}2jmj7l5rSw0yVb/vlWAYkK/YBwk="]   # empty password
+  services:
+    sshatch-web:
+      loadBalancer:
+        servers:
+          - url: "http://bastion-a:7681"
+tls:
+  certificates:
+    - certFile: /leaf.pem
+      keyFile: /leaf.key

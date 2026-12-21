@@ -1,0 +1,60 @@
+# One isolated copy per test group (COMPOSE_PROJECT_NAME, NET). The bastions use the shipped example as is,
+# except for the data volume, the published port and the networks.
+#   lan:  runner and proxy, the side of the client
+#   web:  proxy and bastions
+#   back: bastions and targets
+services:
+  proxy:
+    image: traefik:v3.6
+    command:
+      - --entrypoints.websecure.address=:443
+      - --providers.file.filename=/dynamic.yml
+    networks:
+      lan: {aliases: [ssh.example.org, hatch.example.org]}
+      web: {}
+
+  a: &bastion
+    extends: {file: ../examples/compose.yml, service: sshatch}
+    hostname: a
+    ports: !reset []
+    volumes: ["data-a:/data"]
+    networks:
+      web: {aliases: [bastion-a]}
+      back: {ipv4_address: "10.213.${NET}.141"}
+  b:
+    <<: *bastion
+    hostname: b
+    volumes: ["data-b:/data"]
+    networks:
+      web: {aliases: [bastion-b]}
+      back: {ipv4_address: "10.213.${NET}.142"}
+  setup: &setup
+    extends: {file: ../examples/compose.yml, service: setup}
+    volumes: ["data-a:/data"]
+    networks: [back]
+  setup-b:
+    <<: *setup
+    volumes: ["data-b:/data"]
+
+  node-a: &node
+    image: sshatch-bench:local
+    hostname: node-a
+    init: true
+    command: [/usr/sbin/sshd, -D, -e]
+    networks: [back]
+  node-b:
+    <<: *node
+    hostname: node-b
+  sink:
+    image: sshatch-bench:local
+    init: true
+    command: [/repo/test/sink.py]
+    networks: [back]
+
+networks:
+  lan: {ipam: {config: [{subnet: "10.213.${NET}.0/26"}]}}
+  web: {ipam: {config: [{subnet: "10.213.${NET}.64/26"}]}}
+  back: {ipam: {config: [{subnet: "10.213.${NET}.128/26"}]}}
+volumes:
+  data-a:
+  data-b:

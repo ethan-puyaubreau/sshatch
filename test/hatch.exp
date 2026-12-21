@@ -1,0 +1,23 @@
+#!/usr/bin/expect -f
+# One SSH session on the bastion. Arguments: the command to run (ssh, scp, sftp).
+# CODES: one-time codes to give, in order. PASSPHRASE. CHOICES: menu choices, then q. HOLD: seconds spent on the target.
+set timeout 40
+set codes [split $env(CODES)]
+set choices [split $env(CHOICES)]
+spawn {*}$argv
+expect {
+  "Password: " {
+    if {[llength $codes] == 0} { puts "\n\[no more codes]"; close; wait; exit 97 }
+    send "[lindex $codes 0]\r"; set codes [lrange $codes 1 end]; exp_continue
+  }
+  -re {Enter passphrase for [^\r\n]*: } { send "$env(PASSPHRASE)\r"; exp_continue }
+  -re {\n> $} {
+    if {[llength $choices] == 0} { send "q\r" } else { send -- "[lindex $choices 0]\r"; set choices [lrange $choices 1 end] }
+    exp_continue
+  }
+  "sftp> " { send "bye\r"; exp_continue }
+  -re {root@node-[ab]:[^\r\n]*# $} { send "echo LANDED=\$(hostname); sleep $env(HOLD); exit\r"; exp_continue }
+  timeout { puts "\n\[timeout]"; close; wait; exit 98 }
+  eof
+}
+exit [lindex [wait] 3]

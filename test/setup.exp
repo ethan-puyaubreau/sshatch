@@ -1,0 +1,13 @@
+#!/usr/bin/expect -f
+# Answers the questions of init, trust, export and import. Arguments: the command to run.
+# PASSPHRASE for every secret, CLIENT_KEY, TRUST: answer to give for each host key.
+set timeout 60
+spawn {*}$argv
+expect {
+  -nocase -re {passphrase[^\r\n]*: ?$} { send -- "$env(PASSPHRASE)\r"; exp_continue }
+  "sk-ssh-ed25519@openssh.com): " { send -- "$env(CLIENT_KEY)\r"; exp_continue }
+  "Type yes: " { send -- "$env(TRUST)\r"; exp_continue }
+  timeout { puts "\n\[timeout]"; exit 98 }
+  eof
+}
+exit [lindex [wait] 3]
