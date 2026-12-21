@@ -1,0 +1,78 @@
+#!/bin/bash
+# Container entry point: "init", "trust", "export", "import", "doctor", or the service itself (no argument).
+set -euo pipefail
+. /usr/local/lib/sshatch/common.sh
+umask 077
+
+# /etc/passwd, group and shadow point to /run: the root is read-only and the account name is configurable.
+accounts() {
+  local f
+  install -d -m 755 "$RUN"
+  for f in passwd group; do sed "s/^hatch:/$1:/" "$SHARE/$f" > "$RUN/$f"; chmod 644 "$RUN/$f"; done
+  sed "s/^hatch:/$1:/" "$SHARE/shadow" > "$RUN/shadow"
+}
+
+accounts hatch
+case ${1:-} in
+  init | trust | export | import | doctor)
+    command=$1
+    shift
+    exec "$LIB/$command" "$@" ;;
+  '') ;;
+  *) die "unknown command: use init, trust, export, import, doctor, or nothing to start the service" ;;
+esac
+
+load_config "$DATA/config"
+load_targets "$DATA/targets"
+for f in host_key node_key node_key.pub authorized_keys totp/secret; do
+  [[ -s $DATA/$f ]] || invalid "$DATA/$f is missing or empty: run init first"
+done
+if [[ -s $DATA/node_key ]] && ssh-keygen -y -P '' -f "$DATA/node_key" >/dev/null 2>&1; then
+  invalid "$DATA/node_key has no passphrase"
+fi
+user=${CFG[USER]}
+if [[ $user != hatch ]] && grep -q "^$user:" "$SHARE/passwd"; then invalid "USER: $user is a system account"; fi
+((INVALID == 0)) || die "not started"
+
+# Only root reads /data. The bastion account gets copies of what it needs, without the notification token.
+# A change in /data is therefore applied by a restart.
+accounts "$user"
+chown -R root:root "$DATA"
+chmod -R u=rwX,go= "$DATA"
+mkdir -p "$DATA/state"
+[[ -s $DATA/state/installed ]] || date +%s > "$DATA/state/installed" || true
+touch "$DATA/known_hosts"
+
+install -m 600 "$DATA/host_key" "$RUN/host_key"
+install -m 640 -g "$user" "$DATA/node_key" "$RUN/node_key"
+for f in targets known_hosts authorized_keys node_key.pub; do install -m 644 "$DATA/$f" "$RUN/$f"; done
+for key in INSTANCE DEFAULT_GROUP PROBE_TIMEOUT; do echo "$key=${CFG[$key]}"; done > "$RUN/config"
+chmod 644 "$RUN/config"
+install -d -m 700 -o "$user" -g "$user" "$RUN/home"
+install -d -m 700 "$RUN/totp"
+[[ -s $RUN/totp/state ]] || printf '%s\n0\n\n' $(($(date +%s) / 30)) > "$RUN/totp/state"
+[[ -p $RUN/events ]] || mkfifo "$RUN/events"
+chgrp "$user" "$RUN/events"
+chmod 660 "$RUN/events"
+
+penalties=no
+if [[ ${CFG[ENTRY]} == direct ]]; then penalties=yes; fi
+sed -e "s/@USER@/$user/" -e "s/@PENALTIES@/$penalties/" /etc/ssh/sshd_config > "$RUN/sshd_config"
+install -d -m 755 /run/sshd
+/usr/sbin/sshd -t -f "$RUN/sshd_config"
+
+"$LIB/eventd" &
+# Health checks of the proxy connect every few seconds and would bury the useful lines.
+probes='^(Connection from |kex_exchange_identification: Connection closed by remote host|Connection closed by [^ ]+ port [0-9]+)'
+/usr/sbin/sshd -D -e -f "$RUN/sshd_config" 2> >(exec grep --line-buffered -vE "$probes") &
+if [[ ${CFG[WEB]} == on ]]; then
+  # -O: same origin only. -m 2: two sessions at most.
+  ttyd -d 3 -p "$WEB_PORT" -W -O -m 2 -t titleFixed=sshatch -t disableLeaveAlert=true "$LIB/web" &
+fi
+# Self-test one minute after the start, then every day.
+while sleep 60; do "$LIB/doctor" --daily || true; sleep 86340; done &
+
+echo "sshatch: ready, instance ${CFG[INSTANCE]}, ssh :$SSH_PORT, web ${CFG[WEB]}, ${#T_NAME[@]} targets"
+# If one part dies, the container stops and Docker starts it again.
+wait -n || true
+die "a service stopped"

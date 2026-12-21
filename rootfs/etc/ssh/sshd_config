@@ -1,0 +1,36 @@
+# sshd of the bastion. @USER@ and @PENALTIES@ are replaced at start-up.
+Port 2222
+HostKey /run/sshatch/host_key
+HostKeyAlgorithms ssh-ed25519
+KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com,curve25519-sha256,curve25519-sha256@libssh.org
+Ciphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com
+MACs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com
+
+# One account, never root, two factors: a key, then a one-time code.
+AllowUsers @USER@
+PermitRootLogin no
+AuthenticationMethods publickey,keyboard-interactive:pam
+PubkeyAcceptedAlgorithms ssh-ed25519,sk-ssh-ed25519@openssh.com
+AuthorizedKeysFile /run/sshatch/authorized_keys
+PasswordAuthentication no
+KbdInteractiveAuthentication yes
+UsePAM yes
+ExposeAuthInfo yes
+
+# Behind a proxy every connection comes from the same address: a penalty would block everybody.
+PerSourcePenalties @PENALTIES@
+MaxAuthTries 3
+MaxSessions 1
+MaxStartups 10:30:60
+LoginGraceTime 60
+ClientAliveInterval 60
+ClientAliveCountMax 3
+
+DisableForwarding yes
+PermitTunnel no
+PermitUserEnvironment no
+PermitUserRC no
+PrintMotd no
+PrintLastLog no
+LogLevel VERBOSE
+# No sftp subsystem: there is nothing to copy to or from the bastion.
