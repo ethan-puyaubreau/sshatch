@@ -24,10 +24,12 @@ run_group() {
   local -a runner=(docker run --rm -v /var/run/docker.sock:/var/run/docker.sock
     -e "COMPOSE_PROJECT_NAME=$p" -e "NET=$net")
   local -a down=("${runner[@]}" sshatch-bench:local docker compose --profile setup -f compose.yml down -v -t 1)
-  "${down[@]}" >/dev/null 2>&1
+  # A volume first written by "docker run" is not known to Compose, so volumes are also removed by name.
+  clean_group() { "${down[@]}"; docker volume rm -f "${p}_data-a" "${p}_data-b"; } >/dev/null 2>&1
+  clean_group
   "${runner[@]}" --name "$p-runner" sshatch-bench:local ./group "$g" > "results/$g.log" 2>&1
   rc=$?
-  "${down[@]}" >/dev/null 2>&1
+  clean_group
   echo "group $g: exit status $rc"
 }
 
