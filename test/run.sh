@@ -10,7 +10,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 export MSYS_NO_PATHCONV=1   # Git Bash on Windows
 
-all=(login codes lock inject inject-target remote refused forward targets failover ops setup)
+all=(totp login codes lock inject inject-target remote refused forward targets failover ops setup)
 groups=("$@")
 ((${#groups[@]} > 0)) || groups=("${all[@]}")
 
