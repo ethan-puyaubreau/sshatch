@@ -1,0 +1,9 @@
+# The public key is checked by sshd before PAM is called (AuthenticationMethods).
+# PAM checks the one-time code, with the same script as the web door.
+# pam_exec always prompts with "Password: ", hence the line printed before.
+auth     optional   pam_echo.so  file=/usr/local/share/sshatch/prompt
+auth     requisite  pam_exec.so  quiet stdout expose_authtok /usr/local/lib/sshatch/totp
+# Reached only after a good code (requisite). pam_exec has no answer for pam_setcred, so something must give one.
+auth     required   pam_permit.so
+account  required   pam_unix.so
+session  required   pam_unix.so

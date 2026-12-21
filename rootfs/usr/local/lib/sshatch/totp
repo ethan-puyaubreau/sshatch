@@ -1,0 +1,77 @@
+#!/bin/bash
+# The only place where a one-time code is checked, called by PAM (SSH) and by the web door.
+# Reads one code on standard input. Exit status 0 means accepted; anything else is a refusal.
+#
+# State, under a lock: line 1 last accepted time step, line 2 end of the lockout, line 3 times of recent failures.
+# It lives in memory (/run) so that a full disk cannot close the door. The entrypoint starts it at the current
+# time step, so a restart does not make an older code usable again.
+set -euo pipefail
+. /usr/local/lib/sshatch/common.sh
+
+MAX_FAILURES=5
+WINDOW=900
+STATE=$RUN/totp/state
+
+IFS= read -r -d '' -n 64 code || true
+code=${code//[[:space:]]/}
+
+exec 9>"$RUN/totp/lock"
+flock -w 5 9
+
+{ read -r last; read -r until; read -r -a failures || true; } < "$STATE"
+[[ $last =~ ^[0-9]+$ && $until =~ ^[0-9]+$ ]]
+now=$(date +%s)
+step=$((now / 30))
+# The clock went back: values from the future would refuse every code until it catches up.
+if ((last > step + 1)); then last=0; fi
+if ((until > now + WINDOW)); then until=0; fi
+
+save() {
+  printf '%s\n%s\n%s\n' "$last" "$until" "${failures[*]-}" > "$STATE.new"
+  mv "$STATE.new" "$STATE"
+}
+
+if ((now < until)); then
+  echo "Too many wrong codes. Locked for another $(((until - now + 59) / 60)) min."
+  exit 1
+fi
+
+match=0
+if [[ $code =~ ^[0-9]{6}$ ]]; then
+  # Codes of the previous, current and next time step.
+  codes=$(oathtool --totp --base32 --window 2 --now "@$(((step - 1) * 30))" "@$DATA/totp/secret")
+  s=$((step - 1))
+  for c in $codes; do
+    if [[ $c == "$code" ]]; then match=$s; fi
+    s=$((s + 1))
+  done
+fi
+
+if ((match > last)); then
+  last=$match
+  save
+  exit 0
+fi
+if ((match > 0)); then
+  # Not counted as a failure: replaying a code teaches nothing, and typing it twice must not lock the owner out.
+  event code-replayed - -
+  echo "This code was already used. Wait for the next one."
+  exit 1
+fi
+
+recent=()
+for t in "${failures[@]}"; do
+  if [[ $t =~ ^[0-9]+$ ]] && ((t > now - WINDOW && t <= now)); then recent+=("$t"); fi
+done
+failures=("${recent[@]}" "$now")
+if ((${#failures[@]} >= MAX_FAILURES)); then
+  until=$((now + WINDOW))
+  failures=()
+  save
+  event lockout - -
+  echo "Too many wrong codes. Locked for $((WINDOW / 60)) min."
+else
+  save
+  event code-refused - -
+fi
+exit 1
