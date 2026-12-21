@@ -1,0 +1,18 @@
+#!/bin/bash
+# Web door, started by ttyd as root for each browser session, behind the SSO of the proxy.
+# Asks for the one-time code, then hands over to the restricted shell under the bastion account.
+set -uo pipefail
+. /usr/local/lib/sshatch/common.sh
+load_config "$DATA/config"
+
+printf '\nsshatch  instance %s\n\n' "${CFG[INSTANCE]}"
+for _ in 1 2 3; do
+  IFS= read -r -s -t 60 -p 'One-time code: ' code || exit 1
+  echo
+  if printf '%s\0' "$code" | "$LIB/totp"; then
+    exec runuser -u "${CFG[USER]}" -- env -i HOME="$RUN/home" USER="${CFG[USER]}" SHELL="$LIB/shell" \
+      TERM="${TERM:-xterm-256color}" SSHATCH_DOOR=web "$LIB/shell"
+  fi
+  echo "Refused."
+done
+exit 1
