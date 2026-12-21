@@ -1,0 +1,16 @@
+#!/bin/bash
+# Installs /data/sshatch-export.age on a new instance. Refuses if a secret is already there.
+set -euo pipefail
+. /usr/local/lib/sshatch/common.sh
+umask 077
+
+[[ -t 0 ]] || die "import asks for a passphrase: run it in a terminal"
+cd "$DATA"
+[[ -s sshatch-export.age ]] || die "$DATA/sshatch-export.age not found"
+for f in host_key node_key totp/secret authorized_keys; do [[ ! -e $f ]] || die "$DATA/$f already exists"; done
+trap 'rm -rf /tmp/sshatch-import' EXIT
+mkdir -p /tmp/sshatch-import/files
+age -d -o /tmp/sshatch-import/data.tar sshatch-export.age
+tar -C /tmp/sshatch-import/files --no-same-owner -xf /tmp/sshatch-import/data.tar
+cp -r /tmp/sshatch-import/files/. "$DATA/"
+echo "Installed. Delete sshatch-export.age, set PEER in config, then start the service."

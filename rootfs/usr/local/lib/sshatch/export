@@ -1,0 +1,20 @@
+#!/bin/bash
+# Writes /data/sshatch-export.age, encrypted with a passphrase, to install the second instance with "import".
+set -euo pipefail
+. /usr/local/lib/sshatch/common.sh
+umask 077
+
+[[ -t 0 ]] || die "export asks for a passphrase: run it in a terminal"
+cd "$DATA"
+out=sshatch-export.age
+[[ ! -e $out ]] || die "$DATA/$out already exists: remove it first"
+# Clear text stays in memory (/tmp).
+trap 'rm -rf /tmp/sshatch-export' EXIT
+mkdir -p /tmp/sshatch-export/files
+cp -r host_key host_key.pub node_key node_key.pub authorized_keys targets known_hosts totp /tmp/sshatch-export/files
+# The name of the instance and the address of its peer differ on the other side.
+grep -vE '^(INSTANCE|PEER)=' config > /tmp/sshatch-export/files/config || true
+tar -C /tmp/sshatch-export/files -cf /tmp/sshatch-export/data.tar .
+age -p -o /tmp/sshatch-export/data.age /tmp/sshatch-export/data.tar
+cp /tmp/sshatch-export/data.age "$out"
+echo "Written: $DATA/$out. Move it to the second host, run import there, then delete both copies."
