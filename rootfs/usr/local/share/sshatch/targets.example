@@ -1,0 +1,5 @@
+# In order of preference. Replace these documentation addresses with yours.
+# name    host           user   port  group
+node-a    192.0.2.11     root   22    servers
+node-b    192.0.2.12     root   22    servers
+nas       192.0.2.20     admin  22    storage

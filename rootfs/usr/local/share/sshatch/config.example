@@ -1,0 +1,13 @@
+# sshatch configuration: KEY=value, no quotes. An empty value means the default.
+# Restart the instance after any change in /data.
+#USER=hatch
+#INSTANCE=
+#DEFAULT_GROUP=
+#ENTRY=sni
+#WEB=off
+#PROBE_TIMEOUT=2
+#PEER=192.0.2.32:2222
+#NOTIFY=
+#NOTIFY_URL=
+#NOTIFY_TOKEN=
+#TELEGRAM_CHAT_ID=
