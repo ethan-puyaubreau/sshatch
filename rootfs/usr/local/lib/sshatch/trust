@@ -1,0 +1,41 @@
+#!/bin/bash
+# Records the host key of each target after a confirmation. "trust [target]" limits it to one.
+set -euo pipefail
+. /usr/local/lib/sshatch/common.sh
+umask 077
+
+load_config "$DATA/config"
+load_targets "$DATA/targets"
+((INVALID == 0)) || die "fix the configuration first"
+[[ -t 0 ]] || die "trust asks for a confirmation: run it in a terminal"
+if (($# > 0)); then index_of "$1" >/dev/null || die "unknown target"; fi
+
+known=$DATA/known_hosts
+touch "$known"
+failed=0
+for i in "${!T_NAME[@]}"; do
+  name=${T_NAME[i]}
+  [[ $# == 0 || $1 == "$name" ]] || continue
+  found=$(ssh-keyscan -T 5 -p "${T_PORT[i]}" -t ed25519,ecdsa,rsa "${T_HOST[i]}" 2>/dev/null || true)
+  key=''
+  for type in ssh-ed25519 ecdsa-sha2-nistp256 ssh-rsa; do
+    key=$(awk -v t="$type" '$2 == t { print $2, $3; exit }' <<<"$found")
+    [[ -z $key ]] || break
+  done
+  if [[ -z $key ]]; then echo "$name: no answer, nothing recorded"; failed=1; continue; fi
+  old=$(awk -v n="$name" '$1 == n { print $2, $3; exit }' "$known")
+  if [[ $old == "$key" ]]; then echo "$name: unchanged"; continue; fi
+  echo
+  [[ -z $old ]] || echo "WARNING: the key of $name CHANGED. Recorded: $(ssh-keygen -lf - <<<"$old")"
+  echo "$name (${T_HOST[i]}) presents: $(ssh-keygen -lf - <<<"$key")"
+  short=${type#ssh-}
+  echo "Compare it with this command, run on $name: ssh-keygen -lf /etc/ssh/ssh_host_${short%%-*}_key.pub"
+  read -r -p "Record this key? Type yes: " answer || answer=''
+  if [[ $answer != yes ]]; then echo "$name: not recorded"; failed=1; continue; fi
+  { grep -v "^$name " "$known" || true; echo "$name $key"; } > "$known.new"
+  mv "$known.new" "$known"
+  echo "$name: recorded"
+done
+echo
+echo "Restart the instance to apply."
+exit "$failed"
