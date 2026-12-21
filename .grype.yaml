@@ -1,0 +1,7 @@
+# age (with age-keygen) is a Go program from Debian, built with an older standard library. It only runs by hand, offline, in "export" and
+# "import", on a local file. The findings are about network and certificate code that it does not use.
+ignore:
+  - package:
+      name: stdlib
+      type: go-module
+      location: /usr/bin/age*
