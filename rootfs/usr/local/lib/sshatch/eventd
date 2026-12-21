@@ -1,0 +1,20 @@
+#!/bin/bash
+# Reads events from the FIFO: writes one log line each, notifies, and keeps the date of the last complete login.
+# It is the only process that knows the notification token while sessions are open.
+set -uo pipefail
+. /usr/local/lib/sshatch/common.sh
+load_config "$DATA/config"
+
+exec 3<>"$RUN/events"
+while read -r -u 3 name target detail; do
+  [[ $name =~ ^(login|connect|complete|refused|code-refused|code-replayed|lockout|reminder|doctor-failed)$ ]] || continue
+  [[ $target == - || $target =~ $NAME_RE ]] || continue
+  [[ $detail =~ ^[A-Za-z0-9:+/=,-]{1,120}$ ]] || continue
+  printf '%s sshatch instance=%s event=%s target=%s detail=%s\n' \
+    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${CFG[INSTANCE]}" "$name" "$target" "$detail"
+  case $name in
+    complete) date +%s > "$DATA/state/last-login" || true ;;
+    code-refused | code-replayed) ;;
+    *) { send_notification "$name" "$target" || echo "sshatch: notification not sent ($name)"; } & ;;
+  esac
+done
