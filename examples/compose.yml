@@ -1,0 +1,40 @@
+# One instance per Docker host. Status: beta, not reviewed. No image is published yet: it is built from the source.
+x-sshatch: &sshatch
+  build: ..
+  image: sshatch:local
+  volumes:
+    - ./data:/data
+  read_only: true
+  tmpfs:
+    - /run:mode=0755,size=16m,nosuid,nodev
+    - /tmp:mode=1777,size=16m,nosuid,nodev,noexec
+  cap_drop: [ALL]
+  cap_add: [CHOWN, DAC_OVERRIDE, SETUID, SETGID, SYS_CHROOT, AUDIT_WRITE]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 256
+  mem_limit: 256m
+
+services:
+  sshatch:
+    <<: *sshatch
+    hostname: a            # name shown in the menu and in notifications
+    restart: unless-stopped
+    ports:
+      - "2222:2222"        # SSH only. Never publish 7681, the web terminal
+    # Web terminal (WEB=on): join a network that holds the proxy and nothing else.
+    # networks: [default, sshatch-web]
+    logging:
+      driver: json-file
+      options: {max-size: "5m", max-file: "3"}
+
+  # docker compose run --rm setup init | trust | export | import
+  # Its output is not logged, because init shows the TOTP secret.
+  setup:
+    <<: *sshatch
+    profiles: [setup]
+    logging:
+      driver: none
+
+# networks:
+#   sshatch-web:
+#     external: true

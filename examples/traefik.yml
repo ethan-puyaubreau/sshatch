@@ -1,0 +1,43 @@
+# Traefik dynamic configuration (file provider). Replace the names, the addresses, the certificate resolver
+# and the SSO middleware.
+tcp:
+  routers:
+    sshatch:
+      entryPoints: [websecure]
+      rule: "HostSNI(`ssh.example.org`)"
+      middlewares: [sshatch-limit]
+      service: sshatch
+      tls:
+        certResolver: letsencrypt
+  middlewares:
+    # sshd sees only the address of the proxy, so the limit per client address is set here.
+    sshatch-limit:
+      inFlightConn:
+        amount: 4
+  services:
+    sshatch:
+      loadBalancer:
+        servers:
+          - address: "192.0.2.31:2222"
+          - address: "192.0.2.32:2222"
+        # An instance that stops answering leaves the rotation.
+        healthCheck:
+          interval: 10s
+          unhealthyInterval: 5s
+          timeout: 3s
+
+# Optional web terminal. Do not add this router without an SSO middleware.
+http:
+  routers:
+    sshatch-web:
+      entryPoints: [websecure]
+      rule: "Host(`hatch.example.org`)"
+      middlewares: [sso]          # your forward-auth middleware
+      service: sshatch-web
+      tls:
+        certResolver: letsencrypt
+  services:
+    sshatch-web:
+      loadBalancer:
+        servers:
+          - url: "http://sshatch:7681"   # through the shared Docker network, never through the LAN

@@ -1,0 +1,10 @@
+# To add to ~/.ssh/config. SSH travels inside a TLS connection to port 443.
+# The certificate name is checked by openssl, the host key by ssh.
+Host hatch
+    HostName ssh.example.org
+    User hatch
+    IdentityFile ~/.ssh/id_ed25519
+    IdentitiesOnly yes
+    RequestTTY yes
+    ServerAliveInterval 30
+    ProxyCommand openssl s_client -quiet -verify_quiet -verify_return_error -verify_hostname %h -connect %h:443 -servername %h
