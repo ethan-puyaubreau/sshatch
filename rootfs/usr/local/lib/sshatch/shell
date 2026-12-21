@@ -1,0 +1,179 @@
+#!/bin/bash
+# Login shell of the bastion account: the menu and a few commands, nothing else.
+#
+#   (nothing)                menu
+#   status [--json]          table of targets
+#   auto [group]             first online target
+#   <target>                 that target
+#   <target> -- <command>    run one command there, passed as one string
+#
+# What the user types is compared with fixed words and with the list of targets. It never becomes an ssh option.
+set -uo pipefail
+
+# The agent belongs to this session: ssh-agent runs the shell and stops with it.
+if [[ -z ${SSH_AGENT_PID:-} ]]; then
+  exec /usr/bin/ssh-agent /usr/local/lib/sshatch/shell "$@"
+fi
+trap 'kill "$SSH_AGENT_PID" 2>/dev/null' EXIT
+trap '' TSTP
+
+. /usr/local/lib/sshatch/common.sh
+load_config "$RUN/config"
+load_targets "$RUN/targets"
+((INVALID == 0)) || exit 1
+
+if [[ -t 1 ]]; then BOLD=$'\e[1m' GREEN=$'\e[32m' RED=$'\e[31m' OFF=$'\e[0m'; else BOLD='' GREEN='' RED='' OFF=''; fi
+
+say() { printf 'sshatch: %s\n' "$*" >&2; }
+
+# The text of a refused command is not logged: it may hold a secret typed by mistake.
+refuse() {
+  event refused - "${SSHATCH_DOOR:-ssh}"
+  say "$1"
+  say "usage: status [--json] | auto [group] | <target> [-- <command>]"
+  exit 126
+}
+
+print_status() {
+  local i state ms
+  printf '%s  #  %-16s %-12s %-8s %s%s\n' "$BOLD" name group state latency "$OFF"
+  for i in "${!T_NAME[@]}"; do
+    if [[ ${S_UP[i]} == 1 ]]; then state="${GREEN}online ${OFF}" ms="${S_MS[i]} ms"; else state="${RED}offline${OFF}" ms=-; fi
+    printf ' %2d  %-16s %-12s %s  %s\n' $((i + 1)) "${T_NAME[i]}" "${T_GROUP[i]}" "$state" "$ms"
+  done
+}
+
+# Names and groups are limited to [a-z0-9-], so no escaping is needed.
+print_json() {
+  local i sep='' state ms
+  printf '['
+  for i in "${!T_NAME[@]}"; do
+    if [[ ${S_UP[i]} == 1 ]]; then state=online ms=${S_MS[i]}; else state=offline ms=null; fi
+    printf '%s{"name":"%s","group":"%s","state":"%s","latency_ms":%s}' "$sep" "${T_NAME[i]}" "${T_GROUP[i]}" "$state" "$ms"
+    sep=,
+  done
+  printf ']\n'
+}
+
+# Asks for the passphrase of the node key, once per session.
+unlock() {
+  ssh-add -l >/dev/null 2>&1 && return 0
+  [[ -t 0 ]] || { say "the passphrase needs a terminal: use ssh -t"; return 1; }
+  timeout --foreground 120 ssh-add -q "$RUN/node_key" && ssh-add -l >/dev/null 2>&1 && return 0
+  say "node key still locked"
+  return 1
+}
+
+# connect <index> [command]: returns the status of ssh. 255 means that ssh itself failed.
+connect() {
+  local i=$1 rc
+  local -a opts=(
+    -F /dev/null -i "$RUN/node_key.pub" -p "${T_PORT[i]}" -l "${T_USER[i]}"
+    -o IdentitiesOnly=yes -o BatchMode=yes -o PreferredAuthentications=publickey
+    -o StrictHostKeyChecking=yes -o "HostKeyAlias=${T_NAME[i]}" -o UpdateHostKeys=no
+    -o "UserKnownHostsFile=$RUN/known_hosts" -o GlobalKnownHostsFile=/dev/null
+    -o ConnectTimeout=5 -o ServerAliveInterval=30 -o ServerAliveCountMax=3
+    -o EscapeChar=none -o ClearAllForwardings=yes -o PermitLocalCommand=no -o ControlPath=none
+  )
+  if ! grep -q "^${T_NAME[i]} " "$RUN/known_hosts"; then
+    say "${T_NAME[i]}: host key not recorded, refused. Run 'trust', then restart the instance."
+    return 255
+  fi
+  unlock || return 1
+  printf '%s-> %s%s\n' "$BOLD" "${T_NAME[i]}" "$OFF" >&2
+  event connect "${T_NAME[i]}" "${SSHATCH_DOOR:-ssh}"
+  if (($# > 1)); then
+    ssh -T "${opts[@]}" -- "${T_HOST[i]}" "$2"
+  else
+    ssh -t "${opts[@]}" -- "${T_HOST[i]}"
+  fi
+  rc=$?
+  if ((rc == 255)); then
+    say "${T_NAME[i]}: connection failed or lost, or host key refused (see above)"
+  else
+    event complete "${T_NAME[i]}" "${SSHATCH_DOOR:-ssh}"
+  fi
+  return "$rc"
+}
+
+# First online target of a group, in file order; the next one if the connection fails. Interactive only.
+auto() {
+  local group=$1 i rc
+  has_group "$group" || { say "no such group: $group"; return 1; }
+  probe_all
+  for i in "${!T_NAME[@]}"; do
+    [[ ${T_GROUP[i]} == "$group" && ${S_UP[i]} == 1 ]] || continue
+    connect "$i"
+    rc=$?
+    ((rc == 255)) || return "$rc"
+  done
+  say "no target of group $group accepted the connection"
+  return 1
+}
+
+menu() {
+  local choice i
+  while :; do
+    probe_all
+    printf '\n%ssshatch%s  instance %s\n\n' "$BOLD" "$OFF" "${CFG[INSTANCE]}"
+    print_status
+    printf '\n  [a] first online in "%s"   [1-%d] target   [r] refresh   [q] quit\n' "${CFG[DEFAULT_GROUP]}" "${#T_NAME[@]}"
+    IFS= read -r -p '> ' choice || return 0
+    case $choice in
+      a) auto "${CFG[DEFAULT_GROUP]}" ;;
+      r | '') ;;
+      q) return 0 ;;
+      *)
+        if [[ $choice =~ ^[1-9][0-9]{0,2}$ ]] && ((choice <= ${#T_NAME[@]})); then connect $((choice - 1))
+        elif i=$(index_of "$choice"); then connect "$i"
+        else echo "unknown choice"; fi ;;
+    esac
+  done
+}
+
+# request <line>: the command line sent by the client, as one string.
+request() {
+  local line=$1 head=$1 command='' has_command=0 verb arg i
+  case $line in
+    *' -- '*) head=${line%%' -- '*} command=${line#*' -- '} has_command=1 ;;
+    *' --') head=${line%' --'} has_command=1 ;;
+  esac
+  [[ $head =~ ^([a-z0-9][a-z0-9-]*)(\ ([a-z0-9][a-z0-9-]*|--json))?$ ]] || refuse "command refused"
+  verb=${BASH_REMATCH[1]} arg=${BASH_REMATCH[3]}
+  case $verb in
+    status)
+      [[ $has_command == 0 && ( -z $arg || $arg == --json ) ]] || refuse "status takes no command"
+      probe_all
+      if [[ $arg == --json ]]; then print_json; else print_status; fi ;;
+    menu)
+      [[ $has_command == 0 && -z $arg ]] || refuse "menu takes no argument"
+      menu ;;
+    auto)
+      [[ $has_command == 0 ]] || refuse "auto refuses a command: name the target"
+      auto "${arg:-${CFG[DEFAULT_GROUP]}}" ;;
+    *)
+      [[ -z $arg ]] || refuse "command refused"
+      i=$(index_of "$verb") || refuse "unknown target"
+      if ((has_command)); then
+        [[ -n $command ]] || refuse "empty command"
+        connect "$i" "$command"
+      else
+        connect "$i"
+      fi ;;
+  esac
+}
+
+# sshd lists the key that opened the session, so each device is recognisable in the log.
+key=none
+if [[ -r ${SSH_USER_AUTH:-} ]]; then
+  key=$(sed -n 's/^publickey //p' "$SSH_USER_AUTH" | head -n 1 | ssh-keygen -lf - 2>/dev/null | cut -d ' ' -f 2)
+fi
+event login - "${SSHATCH_DOOR:-ssh},${key:-unknown}"
+
+if (($# == 0)); then
+  menu
+elif (($# == 2)) && [[ $1 == -c ]]; then
+  request "$2"
+else
+  refuse "command refused"
+fi
