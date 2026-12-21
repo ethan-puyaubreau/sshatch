@@ -1,0 +1,9 @@
+# ttyd is not covered: its version and checksums are in the Dockerfile and are changed by hand.
+version: 2
+updates:
+  - package-ecosystem: docker
+    directories: ["/", "/test"]
+    schedule: {interval: weekly}
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule: {interval: monthly}
