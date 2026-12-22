@@ -4,7 +4,7 @@ A small break-glass SSH bastion for self-hosters: the way in for the day when th
 workstation is dead. It is reached through the HTTPS port you already expose, asks for a key and a one-time code, shows
 which machines are alive and takes you to one of them.
 
-**Status: beta, not reviewed.** Nobody other than the author has reviewed its security, and no version is released.
+**Status: beta, not reviewed.** Nobody other than the author has reviewed its security. v0.1.0-beta.1 is a pre-release.
 This tool holds the keys to your servers: read the code before you trust it.
 
 **For daily access, use a full bastion** such as [Warpgate](https://github.com/warp-tech/warpgate) or
@@ -54,7 +54,7 @@ You need Docker with Compose, and a TLS name such as `ssh.example.org` that reac
 yet: build it from the source.
 
 ```
-git clone https://github.com/ethan-puyaubreau/sshatch
+git clone --branch v0.1.0-beta.1 https://github.com/ethan-puyaubreau/sshatch
 cd sshatch/examples
 docker compose build
 docker compose run --rm setup init

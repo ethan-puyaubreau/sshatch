@@ -12,7 +12,7 @@ advisory that credits the reporter, unless they prefer otherwise.
 
 ## Supported versions
 
-Only the `main` branch, until a first version is released.
+Only the latest pre-release and the `main` branch.
 
 ## Scope
 

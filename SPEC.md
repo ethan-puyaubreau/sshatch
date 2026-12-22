@@ -333,7 +333,7 @@ review by someone other than the author**. Without that review the version stays
 - Real logins from Linux, macOS, Windows and an Android terminal.
 - A FIDO2 client key on real hardware. The bench uses `ed25519` keys only.
 - **The security review by someone other than the author.** Who: still open.
-- Then the published image: release workflow, checksums, provenance and monthly rebuild. Until then nothing is published
+- Then the published image: release workflow, checksums, provenance and monthly rebuild. Until then no image is published
   and CI only rebuilds and tests every month.
 
 ## 17. Repository
